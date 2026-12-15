@@ -5,9 +5,11 @@
     "DCMAKE",
     "ifeq",
     "itov",
+    "neighbours",
     "PIXELART",
     "SCALEMODE",
     "SDLK",
+    "valgrind",
     "WASD"
   ]
 }

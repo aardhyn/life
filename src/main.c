@@ -1,3 +1,4 @@
+#include <wchar.h>
 #ifdef _WIN32
 #define _CRT_SECURE_NO_DEPRECATE
 #endif
@@ -15,14 +16,12 @@
 #include <SDL3/SDL_video.h>
 #include <SDL3_ttf/SDL_ttf.h>
 #include <assert.h>
+#include <automata.h>
 #include <geometry.h>
 #include <input.h>
 #include <math.h>
 #include <stddef.h>
-#include <stdio.h>
-#include <string.h>
 #include <text.h>
-#include <wchar.h>
 
 #define REVERSE_DOMAIN_NAME "com.aardhyn.life"
 #define VERSION "1.0.0"
@@ -39,6 +38,8 @@ TTF_Font* font = nullptr;
 Uint32 dt = 0;
 int fullscreen = 0;
 Uint32 last_dt = 0;
+
+World world;
 
 SDL_AppResult SDL_AppInit(void** appState, int argc, char* argv[]) {
   if (!SDL_SetAppMetadata(WINDOW_TITLE, VERSION, REVERSE_DOMAIN_NAME)) {
@@ -88,6 +89,8 @@ SDL_AppResult SDL_AppInit(void** appState, int argc, char* argv[]) {
   build_glyph_set(font, renderer);
 
   clear();
+
+  init_world(world);
 
   SDL_Log("Game initalized.");
 
@@ -149,9 +152,21 @@ SDL_AppResult SDL_AppIterate(void* appState) {
   if (fullscreen_cooldown_ms)
     fullscreen_cooldown_ms = max(fullscreen_cooldown_ms - dt, 0);
 
-  const wchar_t* text = L"Hello, World!";
-  const Vec2 center = {BUFFER_WIDTH_CHARS / 2 - 13 / 2, BUFFER_HEIGHT_CHARS / 2};
-  draw_string(center, text, 13);
+  if (input_cooldown_ms <= 0) {
+    iterate(world);
+
+    input_cooldown_ms = INPUT_COOLDOWN_MS;
+  }
+
+  clear();
+
+  for (size_t y = 0; y < WORLD_HEIGHT; ++y) {
+    for (size_t x = 0; x < WORLD_WIDTH; ++x) {
+      const Vec2 v = {x, y};
+      if (world[x][y])
+        draw_char(v, L'█');
+    }
+  }
 
   SDL_RenderClear(renderer);
   if (!draw_buffer(renderer)) {
