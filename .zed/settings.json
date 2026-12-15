@@ -1,0 +1,34 @@
+{
+  "disable_ai": true,
+  "file_scan_exclusions": [
+    "vendor",
+    "build"
+  ],
+  "tab_size": 2,
+  "file_types": {
+    "C": ["c", "h"]
+  },
+  "format_on_save": "on",
+  "languages": {
+    "Make": {
+      "hard_tabs": true,
+      "tab_size": 4
+    },
+    "C": {
+      "formatter": {
+        "external": {
+          "command": "clang-format",
+          "arguments": ["--style=file", "--assume-filename={buffer_path}"]
+        }
+      },
+    },
+    "C++": {
+      "formatter": {
+        "external": {
+            "command": "clang-format",
+            "arguments": ["--style=file", "--assume-filename={buffer_path}"]
+          }
+      },
+    },
+  }
+}

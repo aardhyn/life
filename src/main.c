@@ -1,0 +1,170 @@
+#ifdef _WIN32
+#define _CRT_SECURE_NO_DEPRECATE
+#endif
+#define SDL_MAIN_USE_CALLBACKS 1
+
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_error.h>
+#include <SDL3/SDL_events.h>
+#include <SDL3/SDL_init.h>
+#include <SDL3/SDL_keycode.h>
+#include <SDL3/SDL_main.h>
+#include <SDL3/SDL_rect.h>
+#include <SDL3/SDL_render.h>
+#include <SDL3/SDL_surface.h>
+#include <SDL3/SDL_video.h>
+#include <SDL3_ttf/SDL_ttf.h>
+#include <assert.h>
+#include <geometry.h>
+#include <input.h>
+#include <math.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <string.h>
+#include <text.h>
+#include <wchar.h>
+
+#define REVERSE_DOMAIN_NAME "com.aardhyn.life"
+#define VERSION "1.0.0"
+#define WINDOW_TITLE "Life"
+#define WINDOW_WIDTH (BUFFER_WIDTH_CHARS) * (FONT_CHAR_WIDTH)
+#define WINDOW_HEIGHT (BUFFER_HEIGHT_CHARS) * (FONT_CHAR_HEIGHT)
+#define WINDOW_SCALE 2.0f
+#define SECOND_MS 1000
+
+SDL_Window* window = nullptr;
+SDL_Renderer* renderer = nullptr;
+Input input = {};
+TTF_Font* font = nullptr;
+Uint32 dt = 0;
+int fullscreen = 0;
+Uint32 last_dt = 0;
+
+SDL_AppResult SDL_AppInit(void** appState, int argc, char* argv[]) {
+  if (!SDL_SetAppMetadata(WINDOW_TITLE, VERSION, REVERSE_DOMAIN_NAME)) {
+    SDL_Log("Failed to set app metadata: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+  if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO)) {
+    SDL_Log("Failed to init SDL: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+
+  // font
+  if (!TTF_Init()) {
+    SDL_Log("Failed to init SDL_ttf: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+  font = TTF_OpenFont(FONT_FILEPATH, 16);
+  if (!font) {
+    SDL_Log("Failed to open font: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+
+  // Window and Renderer
+  if (!SDL_CreateWindowAndRenderer(WINDOW_TITLE, WINDOW_WIDTH * WINDOW_SCALE, WINDOW_HEIGHT * WINDOW_SCALE, 0, &window, &renderer)) {
+    SDL_Log("Failed to create window and renderer: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+  if (!SDL_SetRenderVSync(renderer, 1)) {
+    SDL_Log("Failed to set VSYNC: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+  if (!SDL_SetDefaultTextureScaleMode(renderer, SDL_SCALEMODE_PIXELART)) {
+    SDL_Log("Failed to set render scale mode: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+
+  if (!SDL_SetRenderLogicalPresentation(renderer, WINDOW_WIDTH * WINDOW_SCALE, WINDOW_HEIGHT * WINDOW_SCALE, SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
+    SDL_Log("Failed to set logical presentation: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+
+  if (!SDL_SetRenderScale(renderer, WINDOW_SCALE, WINDOW_SCALE)) {
+    SDL_Log("Failed to set render scale: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+
+  build_glyph_set(font, renderer);
+
+  clear();
+
+  SDL_Log("Game initalized.");
+
+  return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppEvent(void* appState, SDL_Event* event) {
+  const int keycode = event->key.key;
+  const int is_keydown = event->type == SDL_EVENT_KEY_DOWN;
+
+  if (keycode == SDLK_Q || event->type == SDL_EVENT_QUIT) {
+    return SDL_APP_SUCCESS;
+  }
+
+  if (fullscreen_cooldown_ms <= 0 && keycode == SDLK_F) {
+    if (!SDL_SetWindowFullscreen(window, fullscreen = !fullscreen)) {
+      SDL_Log("Failed to set window fullscreen %s", SDL_GetError());
+      return SDL_APP_FAILURE;
+    }
+    fullscreen_cooldown_ms = INPUT_COOLDOWN_MS;
+
+    return SDL_APP_CONTINUE;
+  }
+
+  switch (keycode) {
+    case SDLK_UP:
+    case SDLK_W:
+      input.up = is_keydown;
+      break;
+    case SDLK_S:
+    case SDLK_DOWN:
+      input.down = is_keydown;
+      break;
+    case SDLK_A:
+    case SDLK_LEFT:
+      input.left = is_keydown;
+      break;
+    case SDLK_D:
+    case SDLK_RIGHT:
+      input.right = is_keydown;
+      break;
+    case SDLK_RETURN:
+      break;
+    case SDLK_R:
+      input.reset = is_keydown;
+      break;
+  }
+
+  return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppIterate(void* appState) {
+  const Uint32 t = SDL_GetTicks();
+  dt = t - last_dt;
+  last_dt = t;
+
+  if (input_cooldown_ms)
+    input_cooldown_ms = max(input_cooldown_ms - dt, 0);
+  if (fullscreen_cooldown_ms)
+    fullscreen_cooldown_ms = max(fullscreen_cooldown_ms - dt, 0);
+
+  const wchar_t* text = L"Hello, World!";
+  const Vec2 center = {BUFFER_WIDTH_CHARS / 2 - 13 / 2, BUFFER_HEIGHT_CHARS / 2};
+  draw_string(center, text, 13);
+
+  SDL_RenderClear(renderer);
+  if (!draw_buffer(renderer)) {
+    SDL_Log("Failed to render characters.");
+    return SDL_APP_FAILURE;
+  }
+  SDL_RenderPresent(renderer);
+
+  return SDL_APP_CONTINUE;
+}
+
+void SDL_AppQuit(void* appState, SDL_AppResult result) {
+  TTF_CloseFont(font);
+  destroy_glyph_set();
+  SDL_Log("Game quit.");
+}
