@@ -160,11 +160,17 @@ SDL_AppResult SDL_AppIterate(void* appState) {
 
   clear();
 
-  for (size_t y = 0; y < WORLD_HEIGHT; ++y) {
+  for (size_t y = 0; y < WORLD_HEIGHT; y += 2) {
     for (size_t x = 0; x < WORLD_WIDTH; ++x) {
-      const Vec2 v = {x, y};
-      if (world[x][y])
+      const Cell cell_top = world[x][y];
+      const Cell cell_bottom = world[x][y + 1];
+      const Vec2 v = {x, y / 2};
+      if (cell_top && cell_bottom)
         draw_char(v, L'█');
+      else if (cell_top)
+        draw_char(v, L'▀');
+      else if (cell_bottom)
+        draw_char(v, L'▄');
     }
   }
 

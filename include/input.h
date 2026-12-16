@@ -2,7 +2,7 @@
 
 #include <SDL3/SDL_keycode.h>
 
-#define INPUT_COOLDOWN_MS 150
+#define INPUT_COOLDOWN_MS 50
 extern int input_cooldown_ms;
 extern int fullscreen_cooldown_ms;
 
