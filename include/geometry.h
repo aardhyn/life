@@ -1,5 +1,6 @@
 #pragma once
 
+#include <SDL3/SDL_log.h>
 #include <stddef.h>
 
 typedef struct {
@@ -21,6 +22,4 @@ static inline Vec2 itov(const int i, const size_t w) {
   return v;
 }
 
-static inline size_t vtoi(const Vec2 a, const size_t w) {
-  return a.y * w - 1 + a.x;
-}
+static inline void Vec2_log(const char* str, const Vec2 v) { SDL_Log("%s: {%d, %d}", str, v.x, v.y); }
