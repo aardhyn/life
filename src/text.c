@@ -42,7 +42,7 @@ void clear() {
 }
 
 Result draw_char(const Vec2 v, const wchar_t c) {
-  if (v.x < 0 || v.y < 0 || v.x > BUFFER_WIDTH_CHARS || v.y > BUFFER_HEIGHT_CHARS) {
+  if (v.x < 0 || v.y < 0 || v.x >= BUFFER_WIDTH_CHARS || v.y >= BUFFER_HEIGHT_CHARS) {
     SDL_Log("character destination out of bounds.");
     return ERROR;
   }

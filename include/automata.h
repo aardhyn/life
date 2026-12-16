@@ -6,7 +6,7 @@
 #define N_GLIDER_CELLS 5
 
 #define WORLD_WIDTH (BUFFER_WIDTH_CHARS)
-#define WORLD_HEIGHT (BUFFER_HEIGHT_CHARS * 2)
+#define WORLD_HEIGHT (BUFFER_HEIGHT_CHARS)
 
 typedef enum : char {
   DEAD,

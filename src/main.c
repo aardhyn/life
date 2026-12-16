@@ -1,4 +1,3 @@
-#include <wchar.h>
 #ifdef _WIN32
 #define _CRT_SECURE_NO_DEPRECATE
 #endif
@@ -22,6 +21,7 @@
 #include <math.h>
 #include <stddef.h>
 #include <text.h>
+#include <wchar.h>
 
 #define REVERSE_DOMAIN_NAME "com.aardhyn.life"
 #define VERSION "1.0.0"
@@ -38,6 +38,10 @@ TTF_Font* font = nullptr;
 Uint32 dt = 0;
 int fullscreen = 0;
 Uint32 last_dt = 0;
+Vec2 window_size = {};
+Vec2 renderer_size = {};
+Vec2 renderer_offset = {}; // offset due to letterboxing in fullscreen
+Vec2 renderer_scale = {};
 
 World world;
 
@@ -75,6 +79,10 @@ SDL_AppResult SDL_AppInit(void** appState, int argc, char* argv[]) {
     SDL_Log("Failed to set render scale mode: %s", SDL_GetError());
     return SDL_APP_FAILURE;
   }
+  if (!SDL_HideCursor()) {
+    SDL_Log("Failed to hide cursor: %s", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
 
   if (!SDL_SetRenderLogicalPresentation(renderer, WINDOW_WIDTH * WINDOW_SCALE, WINDOW_HEIGHT * WINDOW_SCALE, SDL_LOGICAL_PRESENTATION_LETTERBOX)) {
     SDL_Log("Failed to set logical presentation: %s", SDL_GetError());
@@ -101,7 +109,7 @@ SDL_AppResult SDL_AppEvent(void* appState, SDL_Event* event) {
   const int keycode = event->key.key;
   const int is_keydown = event->type == SDL_EVENT_KEY_DOWN;
 
-  if (keycode == SDLK_Q || event->type == SDL_EVENT_QUIT) {
+  if (keycode == SDLK_Q || keycode == SDLK_ESCAPE || event->type == SDL_EVENT_QUIT) {
     return SDL_APP_SUCCESS;
   }
 
@@ -110,9 +118,28 @@ SDL_AppResult SDL_AppEvent(void* appState, SDL_Event* event) {
       SDL_Log("Failed to set window fullscreen %s", SDL_GetError());
       return SDL_APP_FAILURE;
     }
-    fullscreen_cooldown_ms = INPUT_COOLDOWN_MS;
+    fullscreen_cooldown_ms = FULLSCREEN_COOLDOWN_MS;
 
     return SDL_APP_CONTINUE;
+  }
+
+  if (event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
+    SDL_Log("Window size changed.");
+    SDL_GetCurrentRenderOutputSize(renderer, &renderer_size.x, &renderer_size.y);
+    SDL_GetWindowSizeInPixels(window, &window_size.x, &window_size.y);
+    renderer_offset.x = (window_size.x - renderer_size.x) / 2;
+    renderer_offset.y = (window_size.y - renderer_size.y) / 2;
+
+    renderer_scale.x = (float)renderer_size.x / (WINDOW_WIDTH * WINDOW_SCALE);
+    renderer_scale.y = (float)renderer_size.y / (WINDOW_HEIGHT * WINDOW_SCALE);
+  }
+
+  if (event->type == SDL_EVENT_MOUSE_MOTION) {
+    static float x, y;
+    SDL_GetMouseState(&x, &y);
+
+    input.mouse_position.x = (int)((x - renderer_offset.x) / FONT_CHAR_WIDTH / WINDOW_SCALE) / renderer_scale.x;
+    input.mouse_position.y = (int)((y - renderer_offset.y) / FONT_CHAR_HEIGHT / WINDOW_SCALE) / renderer_scale.y;
   }
 
   switch (keycode) {
@@ -160,19 +187,15 @@ SDL_AppResult SDL_AppIterate(void* appState) {
 
   clear();
 
-  for (size_t y = 0; y < WORLD_HEIGHT; y += 2) {
+  for (size_t y = 0; y < WORLD_HEIGHT; ++y) {
     for (size_t x = 0; x < WORLD_WIDTH; ++x) {
-      const Cell cell_top = world[x][y];
-      const Cell cell_bottom = world[x][y + 1];
-      const Vec2 v = {x, y / 2};
-      if (cell_top && cell_bottom)
+      const Vec2 v = {x, y};
+      if (world[x][y])
         draw_char(v, L'█');
-      else if (cell_top)
-        draw_char(v, L'▀');
-      else if (cell_bottom)
-        draw_char(v, L'▄');
     }
   }
+
+  draw_char(input.mouse_position, L'█');
 
   SDL_RenderClear(renderer);
   if (!draw_buffer(renderer)) {

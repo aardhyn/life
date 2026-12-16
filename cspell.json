@@ -5,6 +5,7 @@
     "DCMAKE",
     "ifeq",
     "itov",
+    "letterboxing",
     "neighbours",
     "PIXELART",
     "SCALEMODE",
