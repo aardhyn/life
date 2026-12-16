@@ -13,13 +13,7 @@ const Vec2 neighbour_vectors[N_NEIGHBOURS] = {
     {1, 1},
 };
 
-const Vec2 glider_vectors[N_GLIDER_CELLS] = {
-    {1, 0},
-    {2, 1},
-    {0, 2},
-    {1, 2},
-    {2, 2},
-};
+int simulation_cooldown_ms = 0;
 
 size_t live_neighbours(const World world, const Vec2 cell) {
   size_t n_neighbours = 0;
@@ -37,11 +31,6 @@ void init_world(World world) {
   for (size_t y = 0; y < WORLD_HEIGHT; ++y)
     for (size_t x = 0; x < WORLD_WIDTH; ++x)
       world[x][y] = DEAD;
-
-  for (size_t i = 0; i < N_GLIDER_CELLS; ++i) {
-    const Vec2 v = glider_vectors[i];
-    world[v.x][v.y] = ALIVE;
-  }
 }
 
 void iterate(World world) {
@@ -71,5 +60,5 @@ void iterate(World world) {
     world[v.x][v.y] = ALIVE;
   }
 
-  SDL_Log("Generation %-10lu %lu %s, %llu revives", ++generation, n_deaths, n_deaths == 1 ? "death" : "deaths", n_revives);
+  SDL_Log("Generation %-10lu %lu %s, %lu revives", ++generation, n_deaths, n_deaths == 1 ? "death" : "deaths", n_revives);
 }

@@ -38,10 +38,12 @@ TTF_Font* font = nullptr;
 Uint32 dt = 0;
 int fullscreen = 0;
 Uint32 last_dt = 0;
+int is_simulating = 0;
 Vec2 window_size = {};
 Vec2 renderer_size = {};
 Vec2 renderer_offset = {}; // offset due to letterboxing in fullscreen
 Vec2 renderer_scale = {};
+int can_draw;
 
 World world;
 
@@ -100,69 +102,83 @@ SDL_AppResult SDL_AppInit(void** appState, int argc, char* argv[]) {
 
   init_world(world);
 
+  input.mouse_position = invalid_mouse_position;
+
   SDL_Log("Game initalized.");
 
   return SDL_APP_CONTINUE;
 }
 
 SDL_AppResult SDL_AppEvent(void* appState, SDL_Event* event) {
-  const int keycode = event->key.key;
-  const int is_keydown = event->type == SDL_EVENT_KEY_DOWN;
-
-  if (keycode == SDLK_Q || keycode == SDLK_ESCAPE || event->type == SDL_EVENT_QUIT) {
-    return SDL_APP_SUCCESS;
-  }
-
-  if (fullscreen_cooldown_ms <= 0 && keycode == SDLK_F) {
-    if (!SDL_SetWindowFullscreen(window, fullscreen = !fullscreen)) {
-      SDL_Log("Failed to set window fullscreen %s", SDL_GetError());
-      return SDL_APP_FAILURE;
-    }
-    fullscreen_cooldown_ms = FULLSCREEN_COOLDOWN_MS;
-
-    return SDL_APP_CONTINUE;
-  }
-
-  if (event->type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
-    SDL_Log("Window size changed.");
-    SDL_GetCurrentRenderOutputSize(renderer, &renderer_size.x, &renderer_size.y);
-    SDL_GetWindowSizeInPixels(window, &window_size.x, &window_size.y);
-    renderer_offset.x = (window_size.x - renderer_size.x) / 2;
-    renderer_offset.y = (window_size.y - renderer_size.y) / 2;
-
-    renderer_scale.x = (float)renderer_size.x / (WINDOW_WIDTH * WINDOW_SCALE);
-    renderer_scale.y = (float)renderer_size.y / (WINDOW_HEIGHT * WINDOW_SCALE);
-  }
-
-  if (event->type == SDL_EVENT_MOUSE_MOTION) {
-    static float x, y;
-    SDL_GetMouseState(&x, &y);
-
-    input.mouse_position.x = (int)((x - renderer_offset.x) / FONT_CHAR_WIDTH / WINDOW_SCALE) / renderer_scale.x;
-    input.mouse_position.y = (int)((y - renderer_offset.y) / FONT_CHAR_HEIGHT / WINDOW_SCALE) / renderer_scale.y;
-  }
-
-  switch (keycode) {
-    case SDLK_UP:
-    case SDLK_W:
-      input.up = is_keydown;
+  int keycode = -1, is_keydown = 0, is_mousebutton_down = 0;
+  switch (event->type) {
+    case SDL_EVENT_KEY_DOWN:
+    case SDL_EVENT_KEY_UP:
+      keycode = event->key.key;
+      is_keydown = event->type == SDL_EVENT_KEY_DOWN;
+      switch (keycode) {
+        case SDLK_UP:
+        case SDLK_W:
+          input.up = is_keydown;
+          break;
+        case SDLK_S:
+        case SDLK_DOWN:
+          input.down = is_keydown;
+          break;
+        case SDLK_A:
+        case SDLK_LEFT:
+          input.left = is_keydown;
+          break;
+        case SDLK_D:
+        case SDLK_RIGHT:
+          input.right = is_keydown;
+          break;
+        case SDLK_RETURN:
+          input.toggle_run = is_keydown;
+          break;
+        case SDLK_F:
+          if (fullscreen_cooldown_ms > 0) break;
+          if (!SDL_SetWindowFullscreen(window, fullscreen = !fullscreen)) {
+            SDL_Log("Failed to set window fullscreen %s", SDL_GetError());
+            return SDL_APP_FAILURE;
+          }
+          fullscreen_cooldown_ms = FULLSCREEN_COOLDOWN_MS;
+          break;
+        case SDLK_R:
+          input.reset = is_keydown;
+          break;
+        case SDLK_Q:
+        case SDLK_ESCAPE:
+          return SDL_APP_SUCCESS;
+          break;
+      }
       break;
-    case SDLK_S:
-    case SDLK_DOWN:
-      input.down = is_keydown;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+      input.draw = event->type == SDL_EVENT_MOUSE_BUTTON_DOWN;
       break;
-    case SDLK_A:
-    case SDLK_LEFT:
-      input.left = is_keydown;
+    case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+      input.mouse_position = invalid_mouse_position;
       break;
-    case SDLK_D:
-    case SDLK_RIGHT:
-      input.right = is_keydown;
+    case SDL_EVENT_MOUSE_MOTION:
+      static float x, y;
+      SDL_GetMouseState(&x, &y);
+
+      input.mouse_position.x = (int)((x - renderer_offset.x) / FONT_CHAR_WIDTH / WINDOW_SCALE) / renderer_scale.x;
+      input.mouse_position.y = (int)((y - renderer_offset.y) / FONT_CHAR_HEIGHT / WINDOW_SCALE) / renderer_scale.y;
       break;
-    case SDLK_RETURN:
+    case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+      SDL_Log("Window size changed.");
+      SDL_GetCurrentRenderOutputSize(renderer, &renderer_size.x, &renderer_size.y);
+      SDL_GetWindowSizeInPixels(window, &window_size.x, &window_size.y);
+      renderer_offset.x = (window_size.x - renderer_size.x) / 2;
+      renderer_offset.y = (window_size.y - renderer_size.y) / 2;
+
+      renderer_scale.x = (float)renderer_size.x / (WINDOW_WIDTH * WINDOW_SCALE);
+      renderer_scale.y = (float)renderer_size.y / (WINDOW_HEIGHT * WINDOW_SCALE);
       break;
-    case SDLK_R:
-      input.reset = is_keydown;
+    case SDL_EVENT_QUIT:
+      return SDL_APP_SUCCESS;
       break;
   }
 
@@ -178,11 +194,27 @@ SDL_AppResult SDL_AppIterate(void* appState) {
     input_cooldown_ms = max(input_cooldown_ms - dt, 0);
   if (fullscreen_cooldown_ms)
     fullscreen_cooldown_ms = max(fullscreen_cooldown_ms - dt, 0);
+  if (simulation_cooldown_ms)
+    simulation_cooldown_ms = max(simulation_cooldown_ms - dt, 0);
 
-  if (input_cooldown_ms <= 0) {
+  can_draw = valid_mouse(input.mouse_position);
+  if (can_draw && input.draw)
+    world[input.mouse_position.x][input.mouse_position.y] = ALIVE;
+
+  if (input_cooldown_ms <= 1) {
+    if (input.reset) {
+      init_world(world);
+      input_cooldown_ms = INPUT_COOLDOWN_MS;
+    }
+    if (input.toggle_run) {
+      is_simulating = !is_simulating;
+      input_cooldown_ms = INPUT_COOLDOWN_MS;
+    }
+  }
+
+  if (is_simulating && simulation_cooldown_ms <= 0) {
     iterate(world);
-
-    input_cooldown_ms = INPUT_COOLDOWN_MS;
+    simulation_cooldown_ms = SIMULATION_TICK;
   }
 
   clear();
@@ -195,7 +227,8 @@ SDL_AppResult SDL_AppIterate(void* appState) {
     }
   }
 
-  draw_char(input.mouse_position, L'█');
+  if (can_draw)
+    draw_char(input.mouse_position, L'█');
 
   SDL_RenderClear(renderer);
   if (!draw_buffer(renderer)) {
