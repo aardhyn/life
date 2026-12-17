@@ -1,3 +1,3 @@
 #include <geometry.h>
 
-const Vec2 origin = {};
+const Vec2 Vec2_origin = {};

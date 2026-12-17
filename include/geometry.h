@@ -7,7 +7,7 @@ typedef struct {
   int x;
   int y;
 } Vec2;
-extern const Vec2 origin;
+extern const Vec2 Vec2_origin;
 
 static inline Vec2 Vec2_add(Vec2 a, const Vec2 b) {
   a.x += b.x;

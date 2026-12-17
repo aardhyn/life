@@ -20,36 +20,52 @@
 #include <input.h>
 #include <math.h>
 #include <stddef.h>
+#include <str.h>
 #include <text.h>
 #include <wchar.h>
 
 #define REVERSE_DOMAIN_NAME "com.aardhyn.life"
 #define VERSION "1.0.0"
+
 #define WINDOW_TITLE "Life"
 #define WINDOW_WIDTH (BUFFER_WIDTH_CHARS) * (FONT_CHAR_WIDTH)
 #define WINDOW_HEIGHT (BUFFER_HEIGHT_CHARS) * (FONT_CHAR_HEIGHT)
 #define WINDOW_SCALE 2.0f
+
 #define SECOND_MS 1000
 #define BLINK_PHASE_MS 256
+
+#define GENERATION_TEXT_INDEX 4
+#define POPULATION_TEXT_INDEX 29
+#define BIRTHS_TEXT_INDEX 42
+#define DEATHS_TEXT_INDEX 53
 
 SDL_Window* window = nullptr;
 SDL_Renderer* renderer = nullptr;
 Input input = {};
 TTF_Font* font = nullptr;
-Uint32 dt = 0;
-int fullscreen = 0;
-Uint32 last_dt = 0;
-int is_simulating = 0;
+
 Vec2 window_size = {};
 Vec2 renderer_size = {};
 Vec2 renderer_offset = {}; // offset due to letterboxing in fullscreen
 Vec2 renderer_scale = {};
-Vec2 camera_v = {BUFFER_WIDTH_CHARS, BUFFER_HEIGHT_CHARS};
-Vec2 world_v = {0, 0};
-int can_draw = 0;
+
+Uint32 dt = 0;
+int fullscreen = 0;
+Uint32 last_dt = 0;
 int blink_phase_ms = BLINK_PHASE_MS;
 
+Vec2 camera_v = {BUFFER_WIDTH_CHARS, BUFFER_HEIGHT_CHARS};
+Vec2 world_v = {0, 0};
+
+wchar_t ribbon[BUFFER_WIDTH_CHARS] = L"Gen                        ☻            ▲          ▼        ";
+wchar_t s_generation[8] = L"        ";
+wchar_t s_population[8] = L"        ";
+wchar_t s_n_deaths[6] = L"      ";
+wchar_t s_n_births[6] = L"      ";
+
 World world;
+int is_simulating = 0;
 
 SDL_AppResult SDL_AppInit(void** appState, int argc, char* argv[]) {
   if (!SDL_SetAppMetadata(WINDOW_TITLE, VERSION, REVERSE_DOMAIN_NAME)) {
@@ -205,10 +221,13 @@ SDL_AppResult SDL_AppIterate(void* appState) {
 
   blink_phase_ms = blink_phase_ms ? max(blink_phase_ms - dt, 0) : BLINK_PHASE_MS;
 
-  can_draw = valid_mouse(input.mouse_position);
+  const int can_draw = valid_mouse(input.mouse_position) && input.mouse_position.y > 0;
   if (can_draw && input.draw) {
     const Vec2 mouse_world_v = Vec2_add(camera_v, input.mouse_position);
-    set_cell(world, mouse_world_v, ALIVE);
+    if (set_cell(world, mouse_world_v, ALIVE) && !is_simulating) {
+      ++n_births;
+      ++population;
+    }
   }
 
   if (!action_cooldown_ms) {
@@ -232,12 +251,22 @@ SDL_AppResult SDL_AppIterate(void* appState) {
 
   if (is_simulating && simulation_cooldown_ms <= 0) {
     iterate(world);
+
     simulation_cooldown_ms = SIMULATION_TICK;
   }
 
+  swprintf(s_generation, 8, L"%-8d", generation);
+  swprintf(s_population, 8, L"%-8d", population);
+  swprintf(s_n_births, 6, L"%-6d", n_births);
+  swprintf(s_n_deaths, 6, L"%-6d", n_deaths);
+  w_string_insert(ribbon, s_generation, GENERATION_TEXT_INDEX);
+  w_string_insert(ribbon, s_population, POPULATION_TEXT_INDEX);
+  w_string_insert(ribbon, s_n_births, BIRTHS_TEXT_INDEX);
+  w_string_insert(ribbon, s_n_deaths, DEATHS_TEXT_INDEX);
+
   clear();
 
-  for (size_t y = 0; y < BUFFER_HEIGHT_CHARS; ++y) {
+  for (size_t y = 1; y < BUFFER_HEIGHT_CHARS; ++y) {
     for (size_t x = 0; x < BUFFER_WIDTH_CHARS; ++x) {
       const Vec2 render_v = {x, y};
       const Vec2 camera_world_v = Vec2_add(camera_v, render_v);
@@ -249,6 +278,8 @@ SDL_AppResult SDL_AppIterate(void* appState) {
         draw_char(render_v, L'░');
     }
   }
+
+  draw_string(Vec2_origin, ribbon, BUFFER_WIDTH_CHARS);
 
   if (can_draw)
     draw_char(input.mouse_position, blink_phase_ms < BLINK_PHASE_MS / 2 ? L'█' : L' ');

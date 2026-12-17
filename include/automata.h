@@ -20,6 +20,8 @@ extern int simulation_cooldown_ms;
 
 extern const Vec2 neighbour_vectors[N_NEIGHBOURS];
 
+extern size_t generation, population, n_deaths, n_births;
+
 void init_world(World world);
 Result get_cell(const World world, const Vec2 v, Cell* cell);
 Result set_cell(World world, const Vec2 v, const Cell cell);

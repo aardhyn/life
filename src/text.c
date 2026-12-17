@@ -69,6 +69,8 @@ Result draw_buffer(SDL_Renderer* renderer) {
       const wchar_t c = text_buffer[y][x];
       if (c > FONT_CHAR_COUNT) return ERROR;
 
+      // SDL_Log("%c %d", c, c);
+
       SDL_Texture* glyph = glyph_set[c];
 
       char_render_rect.x = x * FONT_CHAR_WIDTH;
