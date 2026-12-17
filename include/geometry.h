@@ -9,9 +9,15 @@ typedef struct {
 } Vec2;
 extern const Vec2 origin;
 
-static inline Vec2 add_vec2(Vec2 a, const Vec2 b) {
+static inline Vec2 Vec2_add(Vec2 a, const Vec2 b) {
   a.x += b.x;
   a.y += b.y;
+  return a;
+}
+
+static inline Vec2 Vec2_sub(Vec2 a, const Vec2 b) {
+  a.x -= b.x;
+  a.y -= b.y;
   return a;
 }
 

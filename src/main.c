@@ -30,6 +30,7 @@
 #define WINDOW_HEIGHT (BUFFER_HEIGHT_CHARS) * (FONT_CHAR_HEIGHT)
 #define WINDOW_SCALE 2.0f
 #define SECOND_MS 1000
+#define BLINK_PHASE_MS 256
 
 SDL_Window* window = nullptr;
 SDL_Renderer* renderer = nullptr;
@@ -43,7 +44,10 @@ Vec2 window_size = {};
 Vec2 renderer_size = {};
 Vec2 renderer_offset = {}; // offset due to letterboxing in fullscreen
 Vec2 renderer_scale = {};
-int can_draw;
+Vec2 camera_v = {BUFFER_WIDTH_CHARS, BUFFER_HEIGHT_CHARS};
+Vec2 world_v = {0, 0};
+int can_draw = 0;
+int blink_phase_ms = BLINK_PHASE_MS;
 
 World world;
 
@@ -190,26 +194,40 @@ SDL_AppResult SDL_AppIterate(void* appState) {
   dt = t - last_dt;
   last_dt = t;
 
-  if (input_cooldown_ms)
-    input_cooldown_ms = max(input_cooldown_ms - dt, 0);
+  if (action_cooldown_ms)
+    action_cooldown_ms = max(action_cooldown_ms - dt, 0);
   if (fullscreen_cooldown_ms)
     fullscreen_cooldown_ms = max(fullscreen_cooldown_ms - dt, 0);
   if (simulation_cooldown_ms)
     simulation_cooldown_ms = max(simulation_cooldown_ms - dt, 0);
+  if (move_cooldown_ms)
+    move_cooldown_ms = max(move_cooldown_ms - dt, 0);
+
+  blink_phase_ms = blink_phase_ms ? max(blink_phase_ms - dt, 0) : BLINK_PHASE_MS;
 
   can_draw = valid_mouse(input.mouse_position);
-  if (can_draw && input.draw)
-    world[input.mouse_position.x][input.mouse_position.y] = ALIVE;
+  if (can_draw && input.draw) {
+    const Vec2 mouse_world_v = Vec2_add(camera_v, input.mouse_position);
+    set_cell(world, mouse_world_v, ALIVE);
+  }
 
-  if (input_cooldown_ms <= 1) {
+  if (!action_cooldown_ms) {
     if (input.reset) {
       init_world(world);
-      input_cooldown_ms = INPUT_COOLDOWN_MS;
-    }
-    if (input.toggle_run) {
+      action_cooldown_ms = INPUT_COOLDOWN_MS;
+    } else if (input.toggle_run) {
       is_simulating = !is_simulating;
-      input_cooldown_ms = INPUT_COOLDOWN_MS;
+      action_cooldown_ms = INPUT_COOLDOWN_MS;
     }
+  }
+
+  if (!move_cooldown_ms) {
+    if (input.up) --camera_v.y;
+    if (input.down) ++camera_v.y;
+    if (input.left) --camera_v.x;
+    if (input.right) ++camera_v.x;
+
+    move_cooldown_ms = MOVE_COOLDOWN_MS;
   }
 
   if (is_simulating && simulation_cooldown_ms <= 0) {
@@ -219,20 +237,25 @@ SDL_AppResult SDL_AppIterate(void* appState) {
 
   clear();
 
-  for (size_t y = 0; y < WORLD_HEIGHT; ++y) {
-    for (size_t x = 0; x < WORLD_WIDTH; ++x) {
-      const Vec2 v = {x, y};
-      if (world[x][y])
-        draw_char(v, L'█');
+  for (size_t y = 0; y < BUFFER_HEIGHT_CHARS; ++y) {
+    for (size_t x = 0; x < BUFFER_WIDTH_CHARS; ++x) {
+      const Vec2 render_v = {x, y};
+      const Vec2 camera_world_v = Vec2_add(camera_v, render_v);
+
+      Cell cell = DEAD;
+      if (get_cell(world, camera_world_v, &cell))
+        draw_char(render_v, cell ? L'█' : L'·');
+      else
+        draw_char(render_v, L'░');
     }
   }
 
   if (can_draw)
-    draw_char(input.mouse_position, L'█');
+    draw_char(input.mouse_position, blink_phase_ms < BLINK_PHASE_MS / 2 ? L'█' : L' ');
 
   SDL_RenderClear(renderer);
   if (!draw_buffer(renderer)) {
-    SDL_Log("Failed to render characters.");
+    SDL_Log("Failed to render screen buffer.");
     return SDL_APP_FAILURE;
   }
   SDL_RenderPresent(renderer);

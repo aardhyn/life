@@ -1,6 +1,8 @@
 #include <SDL3/SDL_log.h>
 #include <automata.h>
+#include <geometry.h>
 #include <stddef.h>
+#include <util.h>
 
 const Vec2 neighbour_vectors[N_NEIGHBOURS] = {
     {-1, -1},
@@ -16,21 +18,36 @@ const Vec2 neighbour_vectors[N_NEIGHBOURS] = {
 int simulation_cooldown_ms = 0;
 
 size_t live_neighbours(const World world, const Vec2 cell) {
+  static Cell neighbour = DEAD;
   size_t n_neighbours = 0;
   for (size_t i = 0; i < N_NEIGHBOURS; ++i) {
-    const Vec2 v = add_vec2(cell, neighbour_vectors[i]);
-    if (v.x < 0 || v.x >= WORLD_WIDTH || v.y < 0 || v.y >= WORLD_HEIGHT)
-      continue;
-    if (world[v.x][v.y])
+    const Vec2 v = Vec2_add(cell, neighbour_vectors[i]);
+    if (get_cell(world, v, &neighbour) && neighbour)
       ++n_neighbours;
   }
   return n_neighbours;
+}
+
+Result get_cell(const World world, const Vec2 v, Cell* cell) {
+  if (v.x < 0 || v.x >= WORLD_WIDTH || v.y < 0 || v.y >= WORLD_HEIGHT)
+    return ERROR;
+  *cell = world[v.x][v.y];
+  return SUCCESS;
+}
+
+Result set_cell(World world, const Vec2 v, const Cell cell) {
+  if (v.x < 0 || v.x >= WORLD_WIDTH || v.y < 0 || v.y >= WORLD_HEIGHT)
+    return ERROR;
+  world[v.x][v.y] = cell;
+  return SUCCESS;
 }
 
 void init_world(World world) {
   for (size_t y = 0; y < WORLD_HEIGHT; ++y)
     for (size_t x = 0; x < WORLD_WIDTH; ++x)
       world[x][y] = DEAD;
+
+  world[0][0] = ALIVE;
 }
 
 void iterate(World world) {
