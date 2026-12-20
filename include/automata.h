@@ -24,6 +24,7 @@ typedef struct {
   size_t id;
   size_t n_deaths;
   size_t n_births;
+  size_t population;
   Vec2 aa;
   Vec2 bb;
   int neighbour_ids[CHUNK_N_NEIGHBOURS];
@@ -37,9 +38,9 @@ typedef struct {
   size_t n_chunks;
   size_t generation;
   size_t generation_tick_cooldown_ms;
-  size_t population;
   size_t n_births;
   size_t n_deaths;
+  size_t population;
   Chunk chunks[MAX_CHUNKS];
 } World;
 

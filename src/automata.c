@@ -133,7 +133,7 @@ Result World_chunk_find(World* world, const Vec2 search_v, Chunk** chunk) {
 }
 
 void Chunk_stage_iteration(World* world, Chunk* chunk) {
-  chunk->n_deaths = chunk->n_births = 0;
+  chunk->n_deaths = chunk->n_births = chunk->population = 0;
 
   for (size_t y = 0; y < CHUNK_HEIGHT; ++y) {
     for (size_t x = 0; x < CHUNK_WIDTH; ++x) {
@@ -141,10 +141,16 @@ void Chunk_stage_iteration(World* world, Chunk* chunk) {
       const Cell cell = chunk->cells[x][y];
 
       const size_t n_neighbours = Chunk_live_neighbour_count(world, chunk, v);
-      if (cell && n_neighbours < 2 || n_neighbours > 3)
-        chunk->deaths[chunk->n_deaths++] = v;
-      else if (!cell && n_neighbours == 3)
+
+      if (cell) {
+        if (n_neighbours < 2 || n_neighbours > 3)
+          chunk->deaths[chunk->n_deaths++] = v;
+        else
+          ++chunk->population;
+      } else if (!cell && n_neighbours == 3) {
         chunk->births[chunk->n_births++] = v;
+        ++chunk->population;
+      }
     }
   }
 }
@@ -174,7 +180,8 @@ void World_iterate(World* world) {
     Chunk* chunk = &world->chunks[i];
     Chunk_commit_iteration(world, chunk);
     world->n_deaths += chunk->n_deaths;
-    world->population = world->n_births += chunk->n_births;
+    world->n_births += chunk->n_births;
+    world->population += chunk->population;
   }
 
   ++world->generation;
