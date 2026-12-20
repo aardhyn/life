@@ -55,7 +55,7 @@ int fullscreen = 0;
 Uint32 last_dt = 0;
 int blink_phase_ms = BLINK_PHASE_MS;
 
-Vec2 camera_v = {BUFFER_WIDTH_CHARS, BUFFER_HEIGHT_CHARS};
+Vec2 camera_v = {0, 0};
 Vec2 world_v = {0, 0};
 
 wchar_t ribbon[BUFFER_WIDTH_CHARS] = L"Gen                        ☻            ▲          ▼        ";
@@ -65,7 +65,6 @@ wchar_t s_n_deaths[6] = L"      ";
 wchar_t s_n_births[6] = L"      ";
 
 World world;
-int is_simulating = 0;
 
 SDL_AppResult SDL_AppInit(void** appState, int argc, char* argv[]) {
   if (!SDL_SetAppMetadata(WINDOW_TITLE, VERSION, REVERSE_DOMAIN_NAME)) {
@@ -120,7 +119,7 @@ SDL_AppResult SDL_AppInit(void** appState, int argc, char* argv[]) {
 
   clear();
 
-  init_world(world);
+  World_reset(&world);
 
   input.mouse_position = invalid_mouse_position;
 
@@ -214,8 +213,8 @@ SDL_AppResult SDL_AppIterate(void* appState) {
     action_cooldown_ms = max(action_cooldown_ms - dt, 0);
   if (fullscreen_cooldown_ms)
     fullscreen_cooldown_ms = max(fullscreen_cooldown_ms - dt, 0);
-  if (simulation_cooldown_ms)
-    simulation_cooldown_ms = max(simulation_cooldown_ms - dt, 0);
+  if (world.generation_tick_cooldown_ms)
+    world.generation_tick_cooldown_ms = max(world.generation_tick_cooldown_ms - dt, 0);
   if (move_cooldown_ms)
     move_cooldown_ms = max(move_cooldown_ms - dt, 0);
 
@@ -224,18 +223,22 @@ SDL_AppResult SDL_AppIterate(void* appState) {
   const int can_draw = valid_mouse(input.mouse_position) && input.mouse_position.y > 0;
   if (can_draw && input.draw) {
     const Vec2 mouse_world_v = Vec2_add(camera_v, input.mouse_position);
-    if (set_cell(world, mouse_world_v, ALIVE) && !is_simulating) {
-      ++n_births;
-      ++population;
+    Chunk* chunk = nullptr;
+    if (World_chunk_find(&world, mouse_world_v, &chunk)) {
+      const Vec2 camera_chunk_v = Vec2_sub(mouse_world_v, chunk->aa);
+      if (Chunk_cell_set(chunk, camera_chunk_v, ALIVE) && !world.is_running) {
+        ++chunk->n_births;
+        ++world.population;
+      }
     }
   }
 
   if (!action_cooldown_ms) {
     if (input.reset) {
-      init_world(world);
+      World_reset(&world);
       action_cooldown_ms = INPUT_COOLDOWN_MS;
     } else if (input.toggle_run) {
-      is_simulating = !is_simulating;
+      world.is_running = !world.is_running;
       action_cooldown_ms = INPUT_COOLDOWN_MS;
     }
   }
@@ -249,16 +252,12 @@ SDL_AppResult SDL_AppIterate(void* appState) {
     move_cooldown_ms = MOVE_COOLDOWN_MS;
   }
 
-  if (is_simulating && simulation_cooldown_ms <= 0) {
-    iterate(world);
+  World_iterate(&world);
 
-    simulation_cooldown_ms = SIMULATION_TICK;
-  }
-
-  swprintf(s_generation, 8, L"%-8d", generation);
-  swprintf(s_population, 8, L"%-8d", population);
-  swprintf(s_n_births, 6, L"%-6d", n_births);
-  swprintf(s_n_deaths, 6, L"%-6d", n_deaths);
+  swprintf(s_generation, 8, L"%-8d", world.generation);
+  swprintf(s_population, 8, L"%-8d", world.population);
+  swprintf(s_n_births, 6, L"%-6d", world.n_births);
+  swprintf(s_n_deaths, 6, L"%-6d", world.n_deaths);
   w_string_insert(ribbon, s_generation, GENERATION_TEXT_INDEX);
   w_string_insert(ribbon, s_population, POPULATION_TEXT_INDEX);
   w_string_insert(ribbon, s_n_births, BIRTHS_TEXT_INDEX);
@@ -268,14 +267,18 @@ SDL_AppResult SDL_AppIterate(void* appState) {
 
   for (size_t y = 1; y < BUFFER_HEIGHT_CHARS; ++y) {
     for (size_t x = 0; x < BUFFER_WIDTH_CHARS; ++x) {
-      const Vec2 render_v = {x, y};
+      const Vec2 render_v = {.x = x, .y = y};
       const Vec2 camera_world_v = Vec2_add(camera_v, render_v);
 
-      Cell cell = DEAD;
-      if (get_cell(world, camera_world_v, &cell))
+      Chunk* chunk = nullptr;
+      if (World_chunk_find(&world, camera_world_v, &chunk)) {
+        const Vec2 camera_chunk_v = Vec2_sub(camera_world_v, chunk->aa);
+        Cell cell = DEAD;
+        Chunk_cell_get(chunk, camera_chunk_v, &cell);
         draw_char(render_v, cell ? L'█' : L'·');
-      else
+      } else {
         draw_char(render_v, L'░');
+      }
     }
   }
 

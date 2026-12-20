@@ -1,11 +1,15 @@
 #include <SDL3/SDL_log.h>
+#include <assert.h>
 #include <automata.h>
 #include <geometry.h>
 #include <stddef.h>
+#include <stdlib.h>
 #include <util.h>
 
+const Vec2 Chunk_aa = {0, 0};
+const Vec2 Chunk_bb = {CHUNK_WIDTH, CHUNK_HEIGHT};
+
 const Vec2 neighbour_vectors[N_NEIGHBOURS] = {
-    {-1, -1},
     {0, -1},
     {1, -1},
     {-1, 0},
@@ -13,75 +17,167 @@ const Vec2 neighbour_vectors[N_NEIGHBOURS] = {
     {-1, 1},
     {0, 1},
     {1, 1},
+    {-1, -1},
 };
 
-int simulation_cooldown_ms = 0;
+const Vec2 chunk_neighbour_deltas[CHUNK_N_NEIGHBOURS] = {
+    {0, -(CHUNK_HEIGHT)},
+    {CHUNK_WIDTH, -(CHUNK_HEIGHT)},
+    {CHUNK_WIDTH, 0},
+    {CHUNK_WIDTH, CHUNK_HEIGHT},
+    {0, CHUNK_HEIGHT},
+    {-(CHUNK_WIDTH), CHUNK_HEIGHT},
+    {-(CHUNK_WIDTH), 0},
+    {-(CHUNK_WIDTH), -(CHUNK_HEIGHT)},
+};
 
-size_t generation = 0, population = 0, n_deaths = 0, n_births = 0;
+const Vec2 test_chunk_positions[DEFAULT_N_CHUNKS] = {
+    {0, 0},
+    {CHUNK_WIDTH, 0},
+    {0, CHUNK_HEIGHT},
+    {CHUNK_WIDTH, CHUNK_HEIGHT},
+};
 
-size_t live_neighbours(const World world, const Vec2 cell) {
-  static Cell neighbour = DEAD;
+size_t Chunk_live_neighbour_count(const World* world, Chunk* chunk, const Vec2 cell) {
+  Cell neighbour_c = DEAD;
   size_t n_neighbours = 0;
+  int neighbour_chunk_id = -1;
   for (size_t i = 0; i < N_NEIGHBOURS; ++i) {
-    const Vec2 v = Vec2_add(cell, neighbour_vectors[i]);
-    if (get_cell(world, v, &neighbour) && neighbour)
+    const Vec2 neighbour_v = Vec2_add(cell, neighbour_vectors[i]);
+
+    if (Chunk_cell_get(chunk, neighbour_v, &neighbour_c)) {
+      if (neighbour_c) ++n_neighbours;
+      continue;
+    }
+
+    CompassPoint neighbour_d;
+    get_compass_direction(Chunk_aa, Chunk_bb, neighbour_v, &neighbour_d);
+
+    if ((neighbour_chunk_id = chunk->neighbour_ids[neighbour_d]) == -1)
+      continue;
+
+    const Vec2 neighbour_chunk_cell_v = {(neighbour_v.x + CHUNK_WIDTH) % CHUNK_WIDTH, (neighbour_v.y + CHUNK_HEIGHT) % CHUNK_HEIGHT};
+    if (Chunk_cell_get(&world->chunks[neighbour_chunk_id], neighbour_chunk_cell_v, &neighbour_c) && neighbour_c)
       ++n_neighbours;
   }
+
   return n_neighbours;
 }
 
-Result get_cell(const World world, const Vec2 v, Cell* cell) {
-  if (v.x < 0 || v.x >= WORLD_WIDTH || v.y < 0 || v.y >= WORLD_HEIGHT)
+Result Chunk_cell_get(const Chunk* chunk, const Vec2 v, Cell* cell) {
+  if (v.x < 0 || v.x >= CHUNK_WIDTH || v.y < 0 || v.y >= CHUNK_HEIGHT)
     return ERROR;
-  *cell = world[v.x][v.y];
+
+  *cell = chunk->cells[v.x][v.y];
   return SUCCESS;
 }
 
-Result set_cell(World world, const Vec2 v, const Cell cell) {
-  if (v.x < 0 || v.x >= WORLD_WIDTH || v.y < 0 || v.y >= WORLD_HEIGHT)
+Result Chunk_cell_set(Chunk* chunk, const Vec2 v, const Cell cell) {
+  if (v.x < 0 || v.x >= CHUNK_WIDTH || v.y < 0 || v.y >= CHUNK_HEIGHT)
     return ERROR;
 
-  const Cell current = world[v.x][v.y];
+  const Cell current = chunk->cells[v.x][v.y];
   if (current == cell)
     return ERROR;
 
-  world[v.x][v.y] = cell;
+  chunk->cells[v.x][v.y] = cell;
   return SUCCESS;
 }
 
-void init_world(World world) {
-  n_births = n_deaths = population = generation = 0;
-  for (size_t y = 0; y < WORLD_HEIGHT; ++y)
-    for (size_t x = 0; x < WORLD_WIDTH; ++x)
-      world[x][y] = DEAD;
-}
+Result World_new_chunk(World* world, const Vec2 v) {
+  const size_t new_chunk_id = world->n_chunks++;
+  if (new_chunk_id > MAX_CHUNKS)
+    return ERROR;
 
-void iterate(World world) {
-  static Vec2 to_kill[WORLD_WIDTH * WORLD_HEIGHT] = {}, to_birth[WORLD_WIDTH * WORLD_HEIGHT] = {};
+  const Vec2 bb = {.x = v.x + CHUNK_WIDTH, .y = v.y + CHUNK_HEIGHT};
+  Chunk chunk = {.id = new_chunk_id, .aa = v, .bb = bb, .neighbour_ids = EMPTY_CHUNK_NEIGHBOURS};
+  memset(chunk.cells, DEAD, CHUNK_N_CELLS * sizeof(Cell));
 
-  n_deaths = n_births = population = 0;
-  for (size_t y = 0; y < WORLD_HEIGHT; ++y) {
-    for (size_t x = 0; x < WORLD_WIDTH; ++x) {
-      const Vec2 v = {x, y};
-      const Cell cell = world[x][y];
-      const size_t n_neighbours = live_neighbours(world, v);
-      if (cell) ++population;
-      if (cell && n_neighbours < 2 || n_neighbours > 3)
-        to_kill[n_deaths++] = v;
-      if (!cell && n_neighbours == 3)
-        to_birth[n_births++] = v;
+  for (CompassPoint comp_dir = NORTH; comp_dir < CHUNK_N_NEIGHBOURS; ++comp_dir) {
+    const Vec2 neighbour_v = Vec2_add(v, chunk_neighbour_deltas[comp_dir]);
+    for (size_t neighbour_id = 0; neighbour_id < world->n_chunks; ++neighbour_id) {
+      if (!Vec2_eq(world->chunks[neighbour_id].aa, neighbour_v))
+        continue;
+
+      chunk.neighbour_ids[comp_dir] = neighbour_id;
+      world->chunks[neighbour_id].neighbour_ids[(comp_dir + 4) % CHUNK_N_NEIGHBOURS] = new_chunk_id;
+      break;
     }
   }
 
-  for (size_t i = 0; i < n_deaths; ++i) {
-    const Vec2 v = to_kill[i];
-    world[v.x][v.y] = DEAD;
+  world->chunks[new_chunk_id] = chunk;
+
+  return SUCCESS;
+}
+
+void World_reset(World* world) {
+  world->population = world->n_births = world->n_deaths = 0;
+  world->generation = world->n_chunks = 0;
+  world->generation_tick_cooldown_ms = 0;
+  world->is_running = 0;
+
+  for (size_t i = 0; i < DEFAULT_N_CHUNKS; ++i)
+    World_new_chunk(world, test_chunk_positions[i]);
+}
+
+Result World_chunk_find(World* world, const Vec2 search_v, Chunk** chunk) {
+  for (size_t i = 0; i < world->n_chunks; ++i) {
+    Chunk* predicate = &world->chunks[i];
+    if (!Vec2_contains(predicate->aa, predicate->bb, search_v))
+      continue;
+
+    *chunk = predicate;
+    return SUCCESS;
+  }
+  return ERROR;
+}
+
+void Chunk_stage_iteration(World* world, Chunk* chunk) {
+  chunk->n_deaths = chunk->n_births = 0;
+
+  for (size_t y = 0; y < CHUNK_HEIGHT; ++y) {
+    for (size_t x = 0; x < CHUNK_WIDTH; ++x) {
+      const Vec2 v = {x, y};
+      const Cell cell = chunk->cells[x][y];
+
+      const size_t n_neighbours = Chunk_live_neighbour_count(world, chunk, v);
+      if (cell && n_neighbours < 2 || n_neighbours > 3)
+        chunk->deaths[chunk->n_deaths++] = v;
+      else if (!cell && n_neighbours == 3)
+        chunk->births[chunk->n_births++] = v;
+    }
+  }
+}
+
+void Chunk_commit_iteration(World* world, Chunk* chunk) {
+  for (size_t i = 0; i < chunk->n_deaths; ++i) {
+    const Vec2 v = chunk->deaths[i];
+    chunk->cells[v.x][v.y] = DEAD;
   }
 
-  for (size_t i = 0; i < n_births; ++i) {
-    const Vec2 v = to_birth[i];
-    world[v.x][v.y] = ALIVE;
+  for (size_t i = 0; i < chunk->n_births; ++i) {
+    const Vec2 v = chunk->births[i];
+    chunk->cells[v.x][v.y] = ALIVE;
+  }
+}
+
+void World_iterate(World* world) {
+  if (!world->is_running || world->generation_tick_cooldown_ms)
+    return;
+
+  world->n_births = world->n_deaths = world->population = 0;
+
+  for (size_t i = 0; i < world->n_chunks; ++i)
+    Chunk_stage_iteration(world, &world->chunks[i]);
+
+  for (size_t i = 0; i < world->n_chunks; ++i) {
+    Chunk* chunk = &world->chunks[i];
+    Chunk_commit_iteration(world, chunk);
+    world->n_deaths += chunk->n_deaths;
+    world->population = world->n_births += chunk->n_births;
   }
 
-  ++generation;
+  ++world->generation;
+
+  world->generation_tick_cooldown_ms = SIMULATION_TICK;
 }

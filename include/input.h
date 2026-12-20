@@ -25,12 +25,4 @@ typedef struct {
   Vec2 mouse_position;
 } Input;
 
-typedef enum {
-  NONE,
-  UP,
-  DOWN,
-  LEFT,
-  RIGHT
-} Direction;
-
 static inline int valid_mouse(const Vec2 mouse) { return mouse.x != -1; }
