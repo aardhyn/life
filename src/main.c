@@ -55,7 +55,9 @@ int fullscreen = 0;
 Uint32 last_dt = 0;
 int blink_phase_ms = BLINK_PHASE_MS;
 
-Vec2 camera_v = {0, 0};
+const Vec2 camera_origin_v = {-(BUFFER_WIDTH_CHARS / 2 - (CHUNK_WIDTH / 2)), -(BUFFER_HEIGHT_CHARS / 2 - CHUNK_HEIGHT / 2)};
+
+Vec2 camera_v = camera_origin_v;
 Vec2 world_v = {0, 0};
 
 wchar_t ribbon[BUFFER_WIDTH_CHARS] = L"Gen                        ☻            ▲          ▼        ";
@@ -236,6 +238,7 @@ SDL_AppResult SDL_AppIterate(void* appState) {
   if (!action_cooldown_ms) {
     if (input.reset) {
       World_reset(&world);
+      camera_v = camera_origin_v;
       action_cooldown_ms = INPUT_COOLDOWN_MS;
     } else if (input.toggle_run) {
       world.is_running = !world.is_running;
